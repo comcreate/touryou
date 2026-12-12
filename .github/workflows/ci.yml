@@ -1,0 +1,61 @@
+# 公開リポジトリ（comcreate/touryou）の .github/workflows/ci.yml の雛形（開発側の正本。公開側へは、リリースの PR で写す）。
+# 公開側で自己完結する（開発リポジトリ・secrets・self-hosted の runner を使わない）。検査の script は、公開側の .github/public-ci/ に、
+# 開発側の次のものを写して使う: scripts/public-ci/check.mjs・scripts/public-ci/top-level-allowlist.txt・scripts/plugin-allowlist.txt・scripts/check-public-leaks.sh
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: marketplace.json の構文を確かめる
+        run: jq empty .claude-plugin/marketplace.json
+
+      - name: 全 plugin の source が、./ で始まる文字列（相対パス）であることを確かめる
+        run: |
+          bad="$(jq -r '.plugins[] | select((.source | type) != "string" or ((.source | startswith("./")) | not)) | .name' .claude-plugin/marketplace.json)"
+          if [ -n "${bad}" ]; then
+            echo "::error::source が相対パスでない plugin があります: ${bad}"
+            exit 1
+          fi
+
+      - name: source・版・checksums.json の一致を確かめる（plugin.json・marketplace.json・checksums.json）
+        run: node .github/public-ci/check.mjs marketplace
+
+      - name: 最上位に置いてよいものと、plugins/touryou/ の許可リストを確かめる
+        run: node .github/public-ci/check.mjs files
+
+      - name: 公開される文書（README・plugin の文書）に、開発側の情報が混ざっていないことを確かめる
+        run: |
+          bash .github/public-ci/check-public-leaks.sh README.md
+          find plugins/touryou -name '*.md' -print0 | xargs -0 -r bash .github/public-ci/check-public-leaks.sh
+
+      - name: Release の zip を認証なしで取り、plugins/touryou/ と同じ（内容・実行ビット）であることを確かめる
+        run: |
+          version="$(jq -r .version plugins/touryou/.claude-plugin/plugin.json)"
+          name="touryou-${version}.zip"
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/v${version}"
+          dir="${RUNNER_TEMP}/release"
+          mkdir -p "${dir}"
+          curl -fsSL --retry 3 -o "${dir}/${name}" "${base}/${name}"
+          curl -fsSL --retry 3 -o "${dir}/${name}.sha256" "${base}/${name}.sha256"
+          node .github/public-ci/check.mjs zip --zip "${dir}/${name}" --sha256 "${dir}/${name}.sha256"
+
+      # claude の版は、写すときに固定する（固定しないと、検査の結果が、公開された新しい版に左右される）。
+      - name: claude plugin validate（marketplace と plugin の形）
+        run: |
+          npm install -g @anthropic-ai/claude-code@2.1.341
+          claude plugin validate .
+          claude plugin validate plugins/touryou

@@ -1,0 +1,10 @@
+# 公開リポジトリ（comcreate/touryou）の最上位に置いてよいもの（1 行 1 つ。ファイルでもディレクトリでもよい）。
+# `#` で始まる行は注釈。ここにないものが git で管理されていると、公開側の CI が落ちる（開発側のものを、誤って写さないため）。
+.claude-plugin
+.github
+plugins
+README.md
+LICENSE
+# README が使う画像（public-readme.sh の images が、同じパスで写す）
+assets
+docs

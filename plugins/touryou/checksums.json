@@ -1,0 +1,15 @@
+{
+  "version": "0.1.13",
+  "assets": {
+    "darwin-arm64": {
+      "name": "touryou-0.1.13-darwin-arm64.tar.gz",
+      "sha256": "e0490bd863041648f1d386af1ab1c07cf144f0c9b27c9424b14694629d2ffd65"
+    }
+  },
+  "extensions": {
+    "mcpb": {
+      "name": "touryou-mcp-0.1.13.mcpb",
+      "sha256": "c8d98ae2df74d120b09efe51bc81abc8c53444a17b74305d26cbb0b8107effba"
+    }
+  }
+}

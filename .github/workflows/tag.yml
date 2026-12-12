@@ -1,0 +1,36 @@
+# 公開リポジトリ（comcreate/touryou）の .github/workflows/tag.yml の雛形（開発側の正本。公開側へは、リリースの PR で写す）。
+# main の .claude-plugin/marketplace.json の版が上がったら、そのコミットに tag marketplace-v<版> を自動で付ける（付け直さない）。
+# 利用者が取る marketplace の固定（ref）は、この tag を指す（開発側の docs/release.md）。
+name: Tag
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".claude-plugin/marketplace.json"
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true
+      - name: 版に tag marketplace-v<版> を付ける（すでにあれば何もしない）
+        run: |
+          version="$(jq -r '.plugins[] | select(.name == "touryou") | .version' .claude-plugin/marketplace.json)"
+          re='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          [[ "${version}" =~ ${re} ]] || { echo "::error::版の形が正しくない"; exit 1; }
+          [ "$(jq -r .version plugins/touryou/.claude-plugin/plugin.json)" = "${version}" ] || { echo "::error::plugin.json の版と違う"; exit 1; }
+          tag="marketplace-v${version}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null; then
+            echo "tag ${tag} はすでにあります" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git tag "${tag}"
+          git push origin "refs/tags/${tag}"
+          echo "tag ${tag} を付けました" >> "$GITHUB_STEP_SUMMARY"
