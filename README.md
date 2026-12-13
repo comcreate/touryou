@@ -45,6 +45,8 @@ claude plugin marketplace add comcreate/touryou
 
 終わったら、統合セッションで `/touryou:start`。画面を見るなら `/touryou:ui`。
 
+`/touryou:setup` は、同意を取ったうえで、`$HOME/.local/bin/touryou` に本体へのリンクを 1 本だけ置き、ターミナルで `touryou` を呼べるようにします（版を上げても、そのまま使えます）。シェルの設定ファイルは書き換えません。`$HOME/.local/bin` が PATH になければ、`~/.zshrc` に足す 1 行を案内します。すでに別の `touryou` があるときは、上書きしません。
+
 > 必要なもの: macOS（Apple Silicon）・Claude Code・`git`（なければ `xcode-select --install`）。GitHub アカウントは不要です。
 
 ## できること
@@ -63,6 +65,8 @@ claude plugin marketplace add comcreate/touryou
   </tr>
 </table>
 
+状態画面の「あなたの番」の窓にある、たたむ欄「自動承認した記録」で、`autoApprove` の規則で daemon が承認したものを一覧で見て、「取り消す」で取り消せます（人間だけ。確認の窓を挟みます）。取り消しても、同じ頼みが規則に一致すれば、また自動承認されます。止めるなら、`autoApprove` の規則を外します。
+
 ## コマンド
 
 | コマンド | はたらき |
@@ -73,12 +77,18 @@ claude plugin marketplace add comcreate/touryou
 | `/touryou:ui` | 状態画面を開く |
 | `/touryou:service` | 常駐（supervisor）と daemon の確認・再起動・停止・外す |
 
+ターミナルの `touryou` コマンドでは、次も使えます。
+
+- `touryou permissions suggest`: 人間の deny のうち、子に足されるものと、反映できないものを表示します（読み取りだけ）。
+- `touryou config migrate`: daemon の設定から外した項目を除いた案を、標準出力に出します（ファイルは書き換えません）。
+
 ## 常駐（supervisor）
 
 常駐の項目は、macOS のログイン項目に出る **supervisor の 1 つだけ**です（Label `touryou.supervisor`）。supervisor が、登録簿（`$HOME/.touryou/registry.json`）に載った設定ごとに daemon を起こして見張ります。同じ設定の daemon がすでに動いていれば、起こしません（先勝ち）。supervisor を止めても、起こした daemon は止まりません。
 
 - daemon の設定・状態・ログは、リポジトリごとの `<repoRoot>/.touryou/` に置きます。設定ファイルは、実行した場所から上へ `.touryou/config.json` を探して見つけます。
 - 操作は `/touryou:service`、または `touryou supervisor`（`status`・`restart`・`stop`・`register`・`unregister`・`uninstall`。対象は `--config <設定>` か `--all`）。
+- 常駐の daemon は、`/touryou:setup`（`touryou supervisor register`）を実行したときの `CLAUDE_CONFIG_DIR` を引き継ぎます（引き継ぐのは `CLAUDE_CONFIG_DIR` だけ）。値を変えたら、そのリポジトリで `/touryou:setup` を実行し直し、`touryou supervisor restart` で動いている daemon を起こし直してください。
 - 版を上げる（`/touryou:setup`。同意を 1 回取る）と、supervisor を読み込み直し、登録簿のすべての daemon を、新しい版で起こし直します（30 秒以内）。手で起こした daemon は止めないので、端末で止めてから、supervisor に起こさせてください（`/touryou:service restart`）。
 
 
@@ -102,6 +112,7 @@ Claude Code を開き直して、もう一度 `/touryou:setup`。
 
 - 1 人で使う Mac 専用です。
 - Desktop の子（`childRuntime: "desktop"`）は実験的です。信頼できない入力は読ませないでください。
+- 新しく足した機能（`touryou permissions suggest`・`touryou config migrate`・自動承認した記録の一覧・`CLAUDE_CONFIG_DIR` の引き継ぎ・`touryou` コマンドのリンク）には、実機での確認が済んでいない部分があります。
 - TouRyou はセッションの起動も Anthropic の認証も扱いません。Anthropic の公式製品ではなく、Anthropic とは関係がありません。
 
 ## もっと

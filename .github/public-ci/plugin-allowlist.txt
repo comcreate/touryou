@@ -1,0 +1,9 @@
+^\.claude-plugin/plugin\.json$
+^\.mcp\.json$
+^checksums\.json$
+^hooks/hooks\.json$
+^skills/[a-z0-9-]+/SKILL\.md$
+^commands/[a-z0-9-]+\.md$
+^agents/[a-z0-9-]+\.md$
+^scripts/(touryou-mcp-shim|install-runtime|runtime-version-notice)\.sh$
+^skills/run-request/run-request\.sh$
