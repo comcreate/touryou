@@ -24,7 +24,7 @@ ID は、短縮せずに、そのまま渡します（作業ツリーのディ�
 
 - `mcp__node__whoami`: 自分の nodeId と role を返す。引数はない。
 - `mcp__node__tree_list`: 木の一覧表を取る。`self` が「あなた」の行が、自分のノード。
-- `mcp__node__inbox_fetch`: 受信箱を取る。優先度・依存関係・時刻の順。`detail` と `limit` で量を絞れる。親は、子の進捗（progress）では起こされない（起こすのは判断・範囲違反・失敗・停止未完了・完了と、起動の依頼・指示・停止）。進捗は、ほかの知らせで起きたときか、人に頼まれたときに `inbox_fetch` で読む。
+- `mcp__node__inbox_fetch`: 受信箱を取る。優先度・依存関係・時刻の順。`detail` と `limit` で量を絞れる。親は、子の進捗（progress）では起こされない（起こすのは判断・範囲違反・失敗・停止未完了・完了・「止まっているかもしれない」・実行の依頼（`request`）と、起動の依頼・指示・停止）。**完了・受理の報告のあとは、本文を `report_get` で読む**（受信箱の要約だけで、結果の報告としてだけ読んで動かないことがある）。進捗は、ほかの知らせで起きたときか、人に頼まれたときに `inbox_fetch` で読む。
 - `mcp__node__node_capabilities`: ノードごとに、いま可能な操作を調べる。
 
 子を動かす:
@@ -59,6 +59,8 @@ ID は、短縮せずに、そのまま渡します（作業ツリーのディ�
 - `mcp__node__report_outOfScope`: 範囲の外にある課題に気づいたら、自分で直さずに、自分の親へ申告する。
 - `mcp__node__report_done`: 受け入れ基準をすべて確かめてから、自分の親へ完了を報告する。基準ごとに根拠を付ける。
 - `mcp__node__scope_extend`: 自分の範囲が足りないときに、範囲の拡張を自分の親へ要求する。自分の範囲が広がるまで、配下の子にはその分を渡せない。
+- `mcp__node__request_parent`: （サブ統括・作業ノードが使う）親にしてほしい作業（PR の作成・試験など、親が実行すること）を、`text`（本文）・任意の `acceptance`（受け入れの条件）・`deadline`（期限）で頼む。親の受信箱に `request`（親を起こす種類）で出る。進捗（`report_progress`）や判断要求（`report_decision`）には載せない（進捗は親を起こさず、判断要求は人向け）。結果は `child_inbox` で読む（返事を待つ間は、`child_inbox` を呼んで確かめる）。**マージ・受理は頼めない**（人の指示があるときだけ。人が決めることは `report_decision`）。未回答は 5 件まで。
+- `mcp__node__request_reply`: 自分の直接の子（サブ統括など）の依頼（受信箱の `request`。本文は `report_get`）への結果を返す。`nodeId`（依頼した子）・`requestRef`（項目の `ref`）・`outcome`（`done`・`failed`・`declined`）・`text`。依頼の本文にマージ・受理があっても、人の指示が出るまでは実行せず、人に確かめて、`declined` で返す。
 - `mcp__node__child_inbox`: 自分の親から来た指示・差し戻し・判断の回答を読む（自分の配下の受信箱は `inbox_fetch`）。
 
 統合と回収（作る → 受理 → 統合 → 回収）:
@@ -104,7 +106,7 @@ ID は、短縮せずに、そのまま渡します（作業ツリーのディ�
 - **立てる**: `mcp__node__node_spawn` に `role: integrator` を渡す（`parentId` は、自分か、自分の部分木の動作中の統合ノード）。範囲は、親の範囲の内側にする（孫の範囲は、サブ統括の範囲の内側。外だと `scopeNotSubset`）。**CLI の木だけ**（Desktop のサブ統括は未対応）。
 - **起動と紐付け**: 作業ノードと同じ。起動の依頼（`parent_request`）を、親（あなた）が `claude --bg` で実行する。起動の指示の文は、ロールで書き分ける（作業ノードは「最初に touryou の child_bind を引数なしで呼んで、受信箱の手順に従って」、サブ統括は「touryou の integrator の skill に従って、最初に child_bind を引数なしで呼び、続けて child_inbox でブリーフと親の指示を読んで」）。サブ統括は、紐付けのあと最初に `child_inbox` でブリーフと親の指示を読む（受信箱の知らせ・番の終わりの未読の案内も、サブ統括には `child_inbox` と出る）。サブ統括は、紐付けの結果のロール（統合）に合わせて、統合の道具が出る。紐付けのやり直しが要るときは、直接の親が、利用者に確かめてから（`AskUserQuestion`）`mcp__node__node_bindCode` で出し直す（人間も出せる）。
 - **深さの上限**: 設定 `maxTreeDepth`（既定 3。根が深さ 0、サブ統括が 1、その下の作業ノードが 2）。新しいノードの深さがこの値以上になる `node_spawn`・`node_adopt` は、`depthExceeded` で断られる。`cause` と `nextActions` を読む。深さの上限は、自分で変えない。必要なら、人に確かめて、`config.json` の `maxTreeDepth` を上げて daemon を起動し直してもらう（設定は `docs/config.md`）。
-- **サブ統括が自分の親へ報告する**: サブ統括は、自分の親に対しては子と同じ。上の「サブ統括だけが…」の 7 つの道具（`report_progress`・`report_decision`・`decision_withdraw`・`report_outOfScope`・`report_done`・`scope_extend`・`child_inbox`）で、進捗・判断・範囲外・完了・範囲の拡張の要求を返し、親の指示・差し戻し・回答を `child_inbox` で読む。サブ統括の完了は、人間が受理する（`touryou accept <nodeId>`。親の `node_review` の `accept` は断られる）。続きの作業を頼むときは、人間は `touryou reject <nodeId> --feedback …`、親は `node_review` の `reject` で差し戻す。人の判定まで、サブ統括は `done` のまま待つ（セッションは残り、差し戻すと同じ文脈で再開する）。
+- **サブ統括が自分の親へ報告する**: サブ統括は、自分の親に対しては子と同じ。上の「サブ統括だけが…」の 8 つの道具（`report_progress`・`report_decision`・`decision_withdraw`・`report_outOfScope`・`request_parent`・`report_done`・`scope_extend`・`child_inbox`）で、進捗・判断・範囲外・実行の依頼・完了・範囲の拡張の要求を返し、親の指示・差し戻し・回答を `child_inbox` で読む。サブ統括の完了は、人間が受理する（`touryou accept <nodeId>`。親の `node_review` の `accept` は断られる）。続きの作業を頼むときは、人間は `touryou reject <nodeId> --feedback …`、親は `node_review` の `reject` で差し戻す。人の判定まで、サブ統括は `done` のまま待つ（セッションは残り、差し戻すと同じ文脈で再開する）。
 - **MCP ツールの依頼を判定するとき**: 子が `scope_extend`（`kind: mcp`）で頼んだ MCP ツールの承認は、そのツールを、どんな引数でも使ってよいのと同じ意味になる（引数を権限で絞れない）。ブラウザなど外部へ届くツールは、とくに理由を確かめ、迷うなら `report_decision` で人に確かめる。上限（config.json の `permissions.allow`）にない MCP ツール・`permissions.deny` に当たるツールは承認できない（上限を広げるのは人間）。依頼は CLI の子だけ。
 - **孫の依頼と範囲の拡張**: 孫（サブ統括の子）の起動・停止・削除の依頼と、範囲の拡張の要求は、まずサブ統括（孫の直接の親）に届く。サブ統括が、この skill の手順で実行・判定する。サブ統括の範囲を超える拡張は、サブ統括が `scope_extend` で自分の親へ求める。サブ統括のフックは、`touryou:run-request` の `run-request.sh` が通す 4 つの形（`claude agents --json`・`claude stop <id>`・`claude rm <id>`・`(cd <直接の子の作業ツリー> && claude --bg …)`）だけを、範囲の `allowedCommands` によらず通す。`cd` 先は、自分の直接の子の作業ツリーだけ。コマンドを組み替えたり、つないだり、ほかのノードの作業ツリーへ `cd` したりすると拒否される（`parent_request` の `command` をそのまま、script で実行する）。
 - **止めるときは、配下が先に止まる（連動停止）**: サブ統括を `node_stop` すると、配下の動作中（`pending`・`running`・`waiting`）の子の停止が先に依頼され、すべて停止が確認されてから、サブ統括自身のセッションの停止が始まる（それまで、サブ統括は `stopping`）。`done` の子は対象にしない（人だけが止められる）。上限（10 分）までに確認できない子がいると、サブ統括は `stopIncomplete` になり、子の ID と状態を理由にした項目が、根の受信箱に出る。サブ統括が応答しなくて、孫の停止の依頼を実行できないときは、親が孫ごとに `claude agents --json` と `claude stop` で止めたことを確かめ、`mcp__node__node_confirmStopped` で宣言してから、サブ統括を `node_stop` で止め直す。孫の作業ツリー・コミットは残るので、回収は後順（孫が先）で行う。
@@ -119,7 +121,9 @@ CLI の子（`runtime` が `cli` の子）は、TouRyou が起動しません。
 そのほか:
 
 - 子の状態は `claude agents --json` で読む。入力待ち（`need_input` など）や止まっている子は、`parent_report` の `agentState` で報告し、人間に `claude attach <名前>` を頼む（あなたが子の入力欄に代わりに答えない）。
-- 受信箱に「止まっているかもしれない」が来たら、上と同じく状態を読んで報告するか、人間に attach を頼む。
+- 受信箱に「止まっているかもしれない」が来たら、上と同じく状態を読んで報告するか、人間に attach を頼む。これは、30 分間、報告も道具の使用の記録もないときに出る、親を起こす知らせ。
+- 受信箱は、種類を問わず、項目の本文まで読む。進捗の本文に、親への頼みが書かれていることがある。
+- 子の完了の報告は、要約だけで済ませず、`report_get` で報告の内容を読む。
 - 動いている子の一覧を読んだら、`claude agents --json` に載っているかを `agents_observe` で記録する（載っていない子は `missing`。取れなかった・形が違うときは記録しない）。touryou から、読みが古くなったと知らせが来たときも、同じように読み直して記録する。手順は `touryou:run-request` の skill。
 - 受信箱に「紐付けをやり直して」「紐付けが外れているかも」（子の紐付けのトークンは有効なのに、知らせを受け取る接続が途切れている。使われない子で起きる）「トークンの期限が切れた」（使わなかった時間が長い）のどれかが来たら、**まず利用者に、問題（子 X の紐付けが切れた）と、つなぎ直してよいかを `AskUserQuestion` で聞く**（質問の文に、道具の名前〔`node_bindCode` など〕は書かない。「子 X の紐付けが切れました。つなぎ直してよいですか」のような、平易な文にする）。承認が出たら `mcp__node__node_bindCode` を呼ぶ（コードは子の作業ツリーのファイルに書き直される。応答にコードはない）。子の mcp が、そのファイルを自分で読んでつなぎ直す。複数の子で同時に起きたときは、子ごとに聞かず、1 回の質問に子の一覧をまとめ、承認が出たら、その子すべてに `node_bindCode` を呼ぶ。子に `child_bind` を呼ばせる伝言（`node_send`）はしない。最初から利用者に `child_bind` や `claude attach` を打たせない。ただし、承認して `node_bindCode` を呼んだあと、10 分たっても子がつなぎ直さないとき（自動で直らないとき。子の mcp はファイルを 60 秒ごとに確かめ、失敗が続くと間隔を延ばして最長 10 分ごとになる）は、利用者に、ターミナルで `claude attach <名前>` を実行して子のセッションを開き直すよう頼む（あなたが代わりに子の入力欄へ答えない）。権限や範囲は変えない（止めた子を生き返らせる道ではない。止めた子には、知らせは出ない）。注意: `node_send` の指示は記録に置かれるだけで、daemon は子を呼ばない。この知らせの子は購読が途切れているので、指示が届かない。コードを会話・報告に書き写さない。
 - 停止（`node_stop`）は 2 段。まず子に停止の知らせが届き、猶予のあいだに止まらなければ、`claude stop` の依頼が来る。TouRyou が作業ツリーのプロセスを確かめてから止まったと記録する。続けて来る `claude rm` の依頼も、同じ手順で実行する。
