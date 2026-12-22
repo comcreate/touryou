@@ -77,7 +77,7 @@ ID は、短縮せずに、そのまま渡します（作業ツリーのディ�
 | 理由 | 意味 | 満たす手順 |
 | --- | --- | --- |
 | `stateNotEligible` | ノードが `verified`・`stopped`・`reclaimable` のどれでもない（動作中・`done`・`archived` など） | 状態が進むのを待つ。`done` の子は先に `node_review` で受理する。`archived` は回収済み |
-| `discardRequired` | `stopped` のノードで、成果を捨てる判断がない | 人が `touryou reclaim <nodeId>` の表示を見て、`--yes --expect` で破棄を決める（`docs/reclaim-loss.md`）。自分では決めない。受理済み（`verified`）でも、`notMerged` で止まり、統合済みにならない（スカッシュ後など）子や、作業ツリーもブランチもない子は、同じく人が破棄を決める（`node.reclaimInstruct` は人間だけ。実体のない子は `noTip` の記録で `archived` になる）。あなたは state.db を書き換えない |
+| `discardRequired` | `stopped` のノード、または作業ツリー・ブランチ・登録のどれもない `verified` のノードで、成果を捨てる判断がない | 人が `touryou reclaim <nodeId>` の表示を見て、`--yes --expect` で破棄を決める（`docs/reclaim-loss.md`）。自分では決めない。受理済み（`verified`）でも、`notMerged` で止まり、統合済みにならない（スカッシュ後など）子や、作業ツリーもブランチもない子は、同じく人が破棄を決める（`node.reclaimInstruct` は人間だけ。実体のない子は `noTip` の記録で `archived` になる）。あなたは state.db を書き換えない |
 | `factsMissing` | **作業ツリーが daemon の `worktreeRoot` の外にある、または git に登録されていない**（ノードの記録と一致する path・ブランチで `git worktree list` にない、または git を調べられない）。作業ツリーの事実が取れず、ほかの条件（`notMerged`・`dirty`・プロセス）は判定できない | 下の「`factsMissing` のとき」 |
 | `notMerged` | 成果がまだ親のブランチに統合されていない（`reclaimable` で統合済みでない場合も） | `node_integrate` で統合する。`notFastForward`・`targetDirty` のときは `decision_present` で人に聞く。成果を捨てるなら、人が破棄を決める |
 | `dirty` | 作業ツリーに未保存の変更がある | 残すものを子に取り出させ（コミット）、不要な変更は人が片付ける。破棄は人が決める |
@@ -97,7 +97,7 @@ ID は、短縮せずに、そのまま渡します（作業ツリーのディ�
 
 `worktreeRoot` は、daemon の設定を移すなどして変えると、それまでの作業ツリーが外になり、`factsMissing` になる**可能性がある**（コードでは、設定の移し替えと `factsMissing` の結びつきまでは確かめていない。上の 1 を確かめて原因を決める）。
 
-人が `touryou reclaim` で確かめると、`factsMissing` のときは、破棄を指示せずに「回収できない」と理由・次の操作（`git worktree list` で作業ツリーの場所を確かめる）が出る。**`factsMissing` のノードは、破棄を決めても回収できない**ので、`--yes` で破棄を指示させない。作業ツリーとブランチが、もうないだけの `stopped` のノードは、`factsMissing` にならず、`discardRequired` になる（`docs/reclaim-loss.md`「作業ツリーもブランチも、もうないノード」）。
+人が `touryou reclaim` で確かめると、`factsMissing` のときは、破棄を指示せずに「回収できない」と理由・次の操作（`git worktree list` で作業ツリーの場所を確かめる）が出る。**`factsMissing` のノードは、破棄を決めても回収できない**ので、`--yes` で破棄を指示させない。作業ツリーとブランチが、もうないだけの `stopped`・`verified` のノードは、`factsMissing` にならず、`discardRequired` になる（`docs/reclaim-loss.md`「作業ツリーもブランチも、もうないノード」）。
 
 ## サブ統括（統合ノードの子の統合ノード）
 
